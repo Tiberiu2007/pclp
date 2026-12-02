@@ -6,15 +6,20 @@ RECTANGLE img2 100 200 100 200 255 0 0
 CROP img2 100 100 100 100
 GRAYSCALE img2
 SQUARE img2
-SAVE img2 ./output.bmp
+SAVE img2 ./out_imgs/output.bmp
 
 # Comentariu
 LOAD img3 ./alpaca.bmp
-FILTER laplacian img3
-SAVE img3 ./filtered.bmp
+FILTER blur img3
+SAVE img3 ./out_imgs/filtered.bmp
 
 # Codare si decodare
 LOAD to_encode ./alpaca.bmp
-ENCODE to_encode ./encoded.bmp
-DECODE decoded ./encoded.bmp
-SAVE decoded ./decoded.bmp
+ENCODE to_encode ./out_imgs/encoded.bmp
+DECODE decoded ./out_imgs/encoded.bmp
+SAVE decoded ./out_imgs/decoded.bmp
+
+# Square la imagine verticala
+LOAD verticala ./cow.bmp
+SQUARE verticala
+SAVE verticala ./out_imgs/cool_cow.bmp

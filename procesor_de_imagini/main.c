@@ -674,6 +674,10 @@ quit:
 	}
 	if (images != NULL) {
 		for (size_t i = 0; i < images_len; i++) {
+			free(images[i].tag);
+			if (images[i].data == NULL)
+				continue;
+
 			for (size_t j = 0; j < images[i].height; j++) {
 				for (size_t k = 0; k < images[i].width; k++) {
 					free(images[i].data[j][k]);
@@ -681,7 +685,6 @@ quit:
 				free(images[i].data[j]);
 			}
 			free(images[i].data);
-			free(images[i].tag);
 		}
 		free(images);
 		images_len = 0;
@@ -999,18 +1002,30 @@ int square(const char *tag) {
 		return TAG_ERR_CODE;
 	}
 
+	// La orice eroare de alocare, lasam main-ul sa elibereze memoria.
 	if (img->width == img->height) {
 		return 0;
 	} else if (img->width > img->height) {
 		img->data = realloc(img->data, img->width * sizeof(char **));
+		if (img->data == NULL) {
+			return UNK_ERR_CODE;
+		}
 		size_t dif = (img->width - img->height) / 2;
 		memmove(img->data + dif, img->data, img->height * sizeof(char **));
 
 		// Pixeli negri deasupra imaginii
 		for (size_t row = 0; row < dif; row++) {
 			img->data[row] = malloc(img->width * sizeof(char *));
+			if (img->data[row] == NULL) {
+				return UNK_ERR_CODE;
+			}
+
 			for (size_t col = 0; col < img->width; col++) {
 				img->data[row][col] = malloc(3 * sizeof(char));
+				if (img->data[row][col] == NULL) {
+					return UNK_ERR_CODE;
+				}
+
 				for (int i = 0; i < 3; i++) {
 					img->data[row][col][i] = 0;
 				}
@@ -1030,7 +1045,40 @@ int square(const char *tag) {
 
 		img->height = img->width;
 	} else {
-		// TODO
+		size_t dif = (img->height - img->width) / 2;
+		for (size_t row = 0; row < img->height; row++) {
+			unsigned char **allocated_row =
+			    realloc(img->data[row], img->height * sizeof(char *));
+			if (allocated_row == NULL) {
+				for (size_t i = 0; i < row; i++) {
+					for (size_t j = img->width; j < img->height; j++) {
+						free(img->data[i][j]);
+					}
+				}
+				return UNK_ERR_CODE;
+			}
+			img->data[row] = allocated_row;
+			memmove(img->data[row] + dif, img->data[row],
+			        img->width * sizeof(char *));
+
+			// Pixelii negri din stanga imaginii
+			for (size_t col = 0; col < dif; col++) {
+				img->data[row][col] = malloc(3);
+				img->data[row][col][0] = 0;
+				img->data[row][col][1] = 0;
+				img->data[row][col][2] = 0;
+			}
+
+			// Pixelii negri din dreapta imaginii
+			for (size_t col = img->width + dif; col < img->height; col++) {
+				img->data[row][col] = malloc(3);
+				img->data[row][col][0] = 0;
+				img->data[row][col][1] = 0;
+				img->data[row][col][2] = 0;
+			}
+		}
+
+		img->width = img->height;
 	}
 
 	return 0;
@@ -1095,12 +1143,16 @@ int filter(const char *filter_type, const char *tag) {
 		}
 	}
 
-	for (size_t row = 1; row < img->height - 1; row++) {
-		for (size_t col = 1; col < img->width - 1; col++) {
+	for (size_t row = 0; row < img->height; row++) {
+		for (size_t col = 0; col < img->width; col++) {
 			for (int k = 0; k < 3; k++) {
 				float sum = 0.0f;
-				for (int i = 0; i < 3; i++) {
-					for (int j = 0; j < 3; j++) {
+				for (int i = 0;
+				     i < 3 && row + i - 1 >= 0 && row + i - 1 < img->height;
+				     i++) {
+					for (int j = 0;
+					     j < 3 && col + j - 1 >= 0 && col + j - 1 < img->width;
+					     j++) {
 						sum += img->data[row + i - 1][col + j - 1][k] *
 						       FILTERS[filter_index][i][j];
 					}
@@ -1151,7 +1203,11 @@ int encode(const char *tag, const char *filepath) {
 		size_t col = i / 3 % img->width;
 		size_t k = i % 3;
 
-		if (abs(img->data[row][col][k] - pattern) <= 20 && pattern_size < 255) {
+		// Am pus abs in loc de egalitate deoarece "== 0" se poate inlocui cu
+		// ">= k" unde k reprezinta un parametru care determina cata informatie
+		// pierdem din imagine pentru a reduce dimensiunea sa. TODO: De adaugat
+		// parametrul k
+		if (abs(img->data[row][col][k] - pattern) == 0 && pattern_size < 255) {
 			pattern_size++;
 			continue;
 		}

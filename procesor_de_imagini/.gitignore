@@ -1,1 +1,3 @@
 procesor_de_imagini
+out_imgs/*
+!out_imgs/.gitkeep
